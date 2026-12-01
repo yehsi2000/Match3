@@ -18,8 +18,6 @@ public class BoardController : MonoBehaviour {
     public Sprite[] specialPieces;
     public ArrayLayout boardLayout;
 
-    int[] blockSpawnOffset;
-
     [SerializeField]
     GameObject nodePiece;
 
@@ -32,9 +30,6 @@ public class BoardController : MonoBehaviour {
     public float NodeSize {
         get { return nodeSize; }
     }
-
-
-    List<WeightedList<int>> weightedLists;
 
     [HideInInspector]
     static readonly Point[] directions = {
@@ -52,15 +47,16 @@ public class BoardController : MonoBehaviour {
     }
 
     public void InitBoard(Board board) {
-        weightedLists = new List<WeightedList<int>>();
-        blockSpawnOffset = new int[board.Width];
+        // 보드별 상태로 초기화 (두 보드가 공유하지 않도록)
+        board.weightedLists = new List<WeightedList<int>>();
+        board.blockSpawnOffset = new int[board.Width];
         for (int i = 0; i < System.Enum.GetValues(typeof(NormalType.ENormalType)).Length; ++i) {
             var newWL = new WeightedList<int>(board.rng);
             for (int j = 0; j < System.Enum.GetValues(typeof(NormalType.ENormalType)).Length; ++j) {
                 if (j == i) newWL.Add(j, gameController.AutoBlockWeightMultiplier);
                 else newWL.Add(j, 100);
             }
-            weightedLists.Add(newWL);
+            board.weightedLists.Add(newWL);
         }
 
         do {
@@ -251,7 +247,7 @@ public class BoardController : MonoBehaviour {
 
             int x = piece.index.x; //"x"th column
 
-            blockSpawnOffset[x] = Mathf.Clamp(blockSpawnOffset[x] - 1, 0, board.Width);
+            board.blockSpawnOffset[x] = Mathf.Clamp(board.blockSpawnOffset[x] - 1, 0, board.Width);
 
             //check if user controlled piece made a match
             List<Point> connected = FindConnected(board, piece.index, true);
@@ -337,8 +333,8 @@ public class BoardController : MonoBehaviour {
                         foreach (int diff in nearColumn) {
                             if (x + diff >= board.Width ||
                                 x + diff < 0 ||
-                                y + blockSpawnOffset[x] < 0 ||
-                                y + blockSpawnOffset[x] >= board.Height)
+                                y + board.blockSpawnOffset[x] < 0 ||
+                                y + board.blockSpawnOffset[x] >= board.Height)
                                 continue;
 
                             NodePiece np = board.BoardNode[x + diff, y].GetPiece();
@@ -356,7 +352,7 @@ public class BoardController : MonoBehaviour {
                         }
 
                         //y=-1 is above top line, fills[x] = offset up, as we are dropping more than 1 piece
-                        Point fallPoint = new Point(x, -1 - blockSpawnOffset[x]);
+                        Point fallPoint = new Point(x, -1 - board.blockSpawnOffset[x]);
 
                         //create new piece
                         GameObject obj = Instantiate(nodePiece, board.GameBoard.transform);
@@ -404,7 +400,7 @@ public class BoardController : MonoBehaviour {
                         hole.SetPiece(piece);
 
                         ResetPiece(board, piece);
-                        blockSpawnOffset[x]++; //move offset upper for more piece to drop
+                        board.blockSpawnOffset[x]++; //move offset upper for more piece to drop
                     }
                     break;
                 }
@@ -772,7 +768,7 @@ public class BoardController : MonoBehaviour {
         if (val < 0 || val > pieces.Length) {
             return GetRandomPieceVal(board);
         }
-        int weightedval = weightedLists[val - 1].Next();
+        int weightedval = board.weightedLists[val - 1].Next();
         Debug.Log("weighted random piece:" + val);
         return new NormalType((NormalType.ENormalType)weightedval);
     }
