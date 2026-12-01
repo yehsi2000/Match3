@@ -1,3 +1,4 @@
+using KaimiraGames;
 using System.Collections;
 using System.Collections.Generic;
 using UnityEngine;
@@ -44,6 +45,15 @@ public class Board : MonoBehaviour {
 
     [HideInInspector]
     public List<KilledPiece> killedPieceList;
+
+    // 아래 둘은 보드마다 독립적이어야 하는 상태다.
+    // BoardController 하나가 두 보드를 함께 구동하므로 컨트롤러 쪽 필드로 두면
+    // 두 보드가 같은 배열/가중치 목록을 공유해 난수 소비 순서까지 갈린다.
+    [HideInInspector]
+    public int[] blockSpawnOffset;
+
+    [HideInInspector]
+    public List<WeightedList<int>> weightedLists;
 
     public CustomRandom rng;
 
@@ -104,6 +114,8 @@ public class Board : MonoBehaviour {
         flippedList = new LinkedList<FlippedPieces>();
         killedPieceList = new List<KilledPiece>();
         specialActivationQueue = new Queue<SpecialActivationInfo> ();
+        blockSpawnOffset = new int[width];
+        weightedLists = new List<WeightedList<int>>();
     }
 
     private void Start() {

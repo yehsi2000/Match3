@@ -103,8 +103,9 @@ public class MultiGameController : GameControllerBase {
         // (큐는 메인 스레드에서만 접근하므로 Peek 없이 조건 검사 후 Dequeue)
         if (packetQueue.Count > 0 && gameBoards[1].updateList.Count == 0) {
             //Debug.Log("packet count : " + packetQueue.Count);
-            SwapPacket packet = packetQueue.Dequeue();
-            ProcessFlip(gameBoards[1], packet);
+            SwapPacket packet = packetQueue.Peek();
+            // FIFO: 바쁘면 버리지 말고 다음 프레임에 다시 본다. 송신 순서 유지.
+            if (TryProcessFlip(gameBoards[1], packet)) packetQueue.Dequeue();
         }
         //prevent clicking while special block popping
         if (comboTime <= 0) combo = 0;
@@ -123,7 +124,7 @@ public class MultiGameController : GameControllerBase {
     /// </summary>
     public void StartGame() {
         Debug.Log("start game with seed " + randomSeed);
-        //TODO : 3�ʼ��� ����
+        //TODO : 3초세고 시작
 
         for (int i = 0; i < gameBoards.Length; i++) {
             gameBoards[i].rng = new CustomRandom(randomSeed);
@@ -208,6 +209,46 @@ public class MultiGameController : GameControllerBase {
         //boardController.DropNewPiece(board, matched5list);
         return matched5list;
     }
+    /// <summary>
+    /// 원격 flip 패킷을 지금 적용해도 되는지 검사하고, 되면 적용한다.
+    /// true = 소비했음(적용 or 무효라 버림), false = 아직 바쁘니 큐에 두고 다음 프레임에 재시도.
+    /// 로컬 PieceController.DropPiece/OnMouseDown 조건과 동형: 두 피스 idle + 클릭락 해제.
+    /// </summary>
+    bool TryProcessFlip(Board board, SwapPacket packet) {
+        if (packet.x1 < 0 || packet.y1 < 0 || packet.x2 < 0 || packet.y2 < 0
+            || packet.x1 >= board.Width || packet.x2 >= board.Width
+            || packet.y1 >= board.Height || packet.y2 >= board.Height) {
+            return true; // 영원히 유효해지지 않는 좌표는 버린다
+        }
+        Node selected = board.GetNodeAtPoint(new Point(packet.x1, packet.y1));
+        Node flipped = board.GetNodeAtPoint(new Point(packet.x2, packet.y2));
+        if (selected == null || flipped == null) return true;
+        NodePiece a = selected.GetPiece();
+        NodePiece b = flipped.GetPiece();
+        if (a == null || b == null) {
+            // cascade 중 빈칸이면 채워질 때까지 대기, 구멍이면 버린다
+            if (selected.GetValue() is BlankType || flipped.GetValue() is BlankType) return false;
+            return true;
+        }
+        // 스페셜 팝 중 클릭락: 로컬은 새 드래그 시작 불가이므로 원격도 대기
+        if (GameManager.instance != null && !GameManager.instance.IsClickable) return false;
+        // 방금 FlipPieces로 등록됐지만 boardUpdate가 아직 updating 플래그를 못 세운 틈새까지 커버
+        if (IsPieceBusy(board, a) || IsPieceBusy(board, b)) return false;
+        ProcessFlip(board, packet);
+        return true;
+    }
+
+    static bool IsPieceBusy(Board board, NodePiece piece) {
+        if (piece.GetUpdateState()) return true;
+        if (board.updateList != null && board.updateList.Contains(piece)) return true;
+        if (board.flippedList != null) {
+            foreach (var flip in board.flippedList) {
+                if (flip != null && flip.GetOtherPiece(piece) != null) return true;
+            }
+        }
+        return false;
+    }
+
 
     void ProcessFlip(Board board, SwapPacket packet) {
         Debug.Log($"Flip {packet.x1} {packet.y1} with {packet.x2} {packet.y2}");
