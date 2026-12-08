@@ -97,7 +97,11 @@ public class MultiGameController : GameControllerBase {
     void Update() {
         if (!isReady || !isOpponentReady) return;
 
-        if (packetQueue.Count > 0) {
+        // 상대 보드 복제본이 아직 정산 중이면(낙하 / 연쇄 매치 / 특수블록) 패킷을 꺼내지 않는다.
+        // 정산 중에 다음 조작을 적용하면 로컬 입력과 달리 정산 순서가 밀려 논리 상태가 어긋나고,
+        // 새 피스 생성이 시드 기반 난수를 소비하므로 두 보드가 다시 같아지지 않는다.
+        // (큐는 메인 스레드에서만 접근하므로 Peek 없이 조건 검사 후 Dequeue)
+        if (packetQueue.Count > 0 && gameBoards[1].updateList.Count == 0) {
             //Debug.Log("packet count : " + packetQueue.Count);
             SwapPacket packet = packetQueue.Peek();
             // FIFO: 바쁘면 버리지 말고 다음 프레임에 다시 본다. 송신 순서 유지.
